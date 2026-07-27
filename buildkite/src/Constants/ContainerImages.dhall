@@ -2,6 +2,11 @@
 -- NOTE: minaToolchain is the default image for various jobs, set to minaToolchainBullseye
 -- NOTE: minaToolchainBullseye is also used for building Ubuntu Focal packages in CI
 -- NOTE: minaToolchainBookworm is also used for building Ubuntu Jammy packages in CI
+-- NOTE: minaToolchainTrixie is FORWARD-REFERENCED: the trixie toolchain image
+--       does not exist in the registry yet. The tag below is the one the
+--       MinaToolchainArtifactTrixie build will itself produce once it lands;
+--       update the git-hash prefix to a real published tag after the first
+--       trixie toolchain build completes.
 -- NOTE: minaReleaseToolkit bundles the deb-toolkit binary and is published by
 --       MinaProtocol/mina-release-toolkit. Pinned to a released version tag
 --       (not a moving tag like :latest) for reproducible CI; bump it
@@ -25,6 +30,7 @@
     "docker.io/minaprotocol/mina-toolchain:d906afe-noble-devnet"
 , minaToolchainJammy.amd64 =
     "docker.io/minaprotocol/mina-toolchain:d906afe-jammy-devnet"
+, minaToolchainTrixie.amd64 = "PLACEHOLDER"
 , minaToolchain =
     "docker.io/minaprotocol/mina-toolchain:d906afe-bullseye-devnet"
 , postgres =
