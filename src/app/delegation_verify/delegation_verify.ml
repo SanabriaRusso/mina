@@ -52,28 +52,38 @@ let instantiate_verify_functions ~logger ~genesis_constants
         (Verifier.verify_functions ~constraint_constants ~proof_level
            ~signature_kind () )
   | Some config_file ->
-      let%bind.Deferred precomputed_values =
+      (* delegation-verify only needs the constraint constants (including the
+         hard-fork constants) from the runtime config to derive the correct
+         verification keys. Skip the genesis/epoch ledger machinery entirely:
+         it eagerly loads and strictly validates ledger artifacts that the
+         verifier does not use, and (as of the Mesa release) fails against the
+         published devnet artifact set. *)
+      let%bind.Deferred config_result =
         let%bind.Deferred.Or_error config_json =
           Genesis_ledger_helper.load_config_json config_file
         in
-        let%bind.Deferred.Or_error config =
-          Deferred.return
-          @@ Result.map_error ~f:Error.of_string
-          @@ Runtime_config.of_yojson config_json
-        in
-        Genesis_ledger_helper.init_from_config_file ~logger ~proof_level
-          ~constraint_constants ~genesis_constants ~cli_proof_level config
+        Deferred.return
+        @@ Result.map_error ~f:Error.of_string
+        @@ Runtime_config.of_yojson config_json
       in
-      let%map.Deferred precomputed_values =
-        match precomputed_values with
-        | Ok precomputed_values ->
-            Deferred.return precomputed_values
+      let%map.Deferred config =
+        match config_result with
+        | Ok config ->
+            Deferred.return config
         | Error _ ->
             Output.display_error "fail to read config file" ;
             exit 4
       in
       let constraint_constants =
-        Precomputed_values.constraint_constants precomputed_values
+        match config.proof with
+        | None ->
+            [%log info] "Using the compiled constraint constants" ;
+            constraint_constants
+        | Some proof_config ->
+            [%log info]
+              "Using the constraint constants from the configuration file" ;
+            Genesis_ledger_helper.make_constraint_constants
+              ~default:constraint_constants proof_config
       in
       Verifier.verify_functions ~constraint_constants ~proof_level:Full
         ~signature_kind ()
