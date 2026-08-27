@@ -44,8 +44,8 @@ let timestamp =
   let open Command.Param in
   anon ("timestamp" %: string)
 
-let instantiate_verify_functions ~logger ~genesis_constants
-    ~constraint_constants ~proof_level ~cli_proof_level ~signature_kind =
+let instantiate_verify_functions ~logger ~genesis_constants:_
+    ~constraint_constants ~proof_level ~cli_proof_level:_ ~signature_kind =
   function
   | None ->
       Deferred.return
