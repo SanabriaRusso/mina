@@ -13,6 +13,37 @@ let get_filenames =
 let verify_snark_work ~verify_transaction_snarks ~proof =
   verify_transaction_snarks [ proof ]
 
+(* Operational escape hatch for the Mesa hard fork.
+
+   Daemons from 3.4.0 onward emit uptime SNARK work whose statement carries
+   [Sok_message.Digest.default] when the block's terminal transaction is a zkApp
+   command (MinaProtocol/mina#19299, fixed daemon-side by #19313). The already
+   released mainnet Mesa artifacts all carry that defect, so until the fleet
+   upgrades, those submissions fail the digest comparison below.
+
+   When [TOLERATE_SOK_MISMATCH] is set, only that comparison is skipped. The
+   SNARK work proof is still verified cryptographically, and the block proof is
+   verified unconditionally either way. What is waived is the binding of the
+   work to a fee and prover -- which exists to prevent misattribution in the
+   snark pool, where work is paid. Uptime work is never pooled or paid, so the
+   binding carries no weight for uptime attestation.
+
+   Skipping the comparison (rather than failing) keeps the submission's payload:
+   an error here discards state_hash/parent/height/slot, which the Delegation
+   Program's scoring needs. *)
+let tolerate_sok_mismatch =
+  lazy
+    ( match Sys.getenv "TOLERATE_SOK_MISMATCH" with
+    | Some ("1" | "true") ->
+        eprintf
+          "TOLERATE_SOK_MISMATCH is set: skipping the SNARK work sok digest \
+           comparison. Proofs are still verified; see \
+           MinaProtocol/mina#19299.\n\
+           %!" ;
+        true
+    | _ ->
+        false )
+
 let config_flag =
   let open Command.Param in
   flag "--config-file" ~doc:"FILE config file" (optional string)
@@ -112,9 +143,10 @@ module Make_verifier (Source : Submission.Data_source) = struct
               Deferred.return
               @@
               if
-                Sok_message.Digest.equal
-                  (Sok_message.digest message)
-                  (Ledger_proof.sok_digest proof)
+                Lazy.force tolerate_sok_mismatch
+                || Sok_message.Digest.equal
+                     (Sok_message.digest message)
+                     (Ledger_proof.sok_digest proof)
               then Ok ()
               else
                 Or_error.error_string
